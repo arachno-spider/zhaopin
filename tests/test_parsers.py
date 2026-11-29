@@ -99,6 +99,7 @@ def test_parse_tencent_list():
     jobs = parse_tencent_list(TENCENT_LIST, base="http://hr.tencent.com")
     assert len(jobs) == 2
     assert jobs[1] == {
+        "job_id": "2",
         "title": "产品经理",
         "url": "http://hr.tencent.com/position_detail.php?id=2",
         "job_type": "产品类",
@@ -113,3 +114,22 @@ def test_parse_tencent_detail():
     assert detail["title"] == "后台开发工程师"
     assert detail["responsibilities"] == "负责后台服务开发 负责性能优化"
     assert detail["requirements"] == "熟悉 Python 熟悉 MySQL"
+
+
+TENCENT_DETAIL_LABELED = """
+<div id="sharetitle">后台开发工程师</div>
+<div id="position_detail">
+  <div>
+    <table>
+      <tr><td>工作职责</td><td><ul><li>负责后台服务开发</li></ul></td></tr>
+      <tr><td>任职要求</td><td><ul><li>熟悉 Python</li></ul></td></tr>
+    </table>
+  </div>
+</div>
+"""
+
+
+def test_parse_tencent_detail_prefers_labels():
+    detail = parse_tencent_detail(TENCENT_DETAIL_LABELED)
+    assert detail["responsibilities"] == "负责后台服务开发"
+    assert detail["requirements"] == "熟悉 Python"

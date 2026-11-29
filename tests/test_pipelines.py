@@ -1,11 +1,9 @@
-"""Pipeline 单测：去重与 JSONL 落盘。"""
-
-import json
+"""Pipeline 单测：单次运行内按 URL 去重。"""
 
 import pytest
 from scrapy.exceptions import DropItem
 
-from zhaopin.pipelines import DuplicateFilterPipeline, JsonLinesPipeline
+from zhaopin.pipelines import DuplicateItemPipeline, FreshOutputPipeline
 
 
 class DummySpider:
@@ -13,20 +11,57 @@ class DummySpider:
 
 
 def test_duplicate_filter():
-    pipeline = DuplicateFilterPipeline()
+    pipeline = DuplicateItemPipeline()
     pipeline.open_spider(DummySpider())
-    item = {"url": "https://example.com/job/1", "title": "后端"}
+    item = {"url": "https://example.com/item/1", "title": "x"}
     assert pipeline.process_item(item, DummySpider()) is item
     with pytest.raises(DropItem):
         pipeline.process_item(dict(item), DummySpider())
 
 
-def test_jsonlines_pipeline(tmp_path, monkeypatch):
-    monkeypatch.setenv("ZHAOPIN_OUT_DIR", str(tmp_path))
-    pipeline = JsonLinesPipeline()
+def test_item_without_url_passes():
+    pipeline = DuplicateItemPipeline()
     pipeline.open_spider(DummySpider())
-    pipeline.process_item({"title": "后端", "salary": "20k"}, DummySpider())
-    pipeline.close_spider(DummySpider())
+    assert pipeline.process_item({"title": "x"}, DummySpider()) == {"title": "x"}
 
-    lines = (tmp_path / "dummy.jsonl").read_text(encoding="utf-8").splitlines()
-    assert json.loads(lines[0]) == {"title": "后端", "salary": "20k"}
+
+def test_fresh_output_removes_previous_file(tmp_path):
+    target = tmp_path / "dummy.jsonl"
+    target.write_text("old", encoding="utf-8")
+
+    class FakeSettings:
+        @staticmethod
+        def getdict(name):
+            return {str(target): {}}
+
+        @staticmethod
+        def get(name, default=None):
+            return default
+
+    class FakeCrawler:
+        spider = DummySpider()
+        settings = FakeSettings()
+
+    FreshOutputPipeline.from_crawler(FakeCrawler()).open_spider()
+    assert not target.exists()
+
+
+def test_fresh_output_keeps_file_when_resuming(tmp_path):
+    target = tmp_path / "dummy.jsonl"
+    target.write_text("old", encoding="utf-8")
+
+    class FakeSettings:
+        @staticmethod
+        def getdict(name):
+            return {str(target): {}}
+
+        @staticmethod
+        def get(name, default=None):
+            return "jobdir" if name == "JOBDIR" else default
+
+    class FakeCrawler:
+        spider = DummySpider()
+        settings = FakeSettings()
+
+    FreshOutputPipeline.from_crawler(FakeCrawler()).open_spider()
+    assert target.read_text(encoding="utf-8") == "old"

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
 LAGOU_BASE = "https://www.lagou.com"
-TENCENT_BASE = "http://hr.tencent.com"
+TENCENT_BASE = "https://hr.tencent.com"
 
 
 def _soup(html: str) -> BeautifulSoup:
@@ -69,8 +69,10 @@ def parse_tencent_list(html: str, base: str = TENCENT_BASE) -> list[dict]:
             continue
         link = tds[0].find("a")
         href = _attr(link, "href")
+        job_id = parse_qs(urlparse(href).query).get("id", [""])[0] if href else ""
         jobs.append(
             {
+                "job_id": job_id,
                 "title": _text(link),
                 "url": urljoin(base, href) if href else None,
                 "job_type": _text(tds[1]),
@@ -82,6 +84,19 @@ def parse_tencent_list(html: str, base: str = TENCENT_BASE) -> list[dict]:
     return jobs
 
 
+def _labeled_value(rows, labels: tuple[str, ...], fallback_index: int) -> str:
+    """优先按“工作职责/任职要求”标签取，旧页面没有标签时退回固定行号。"""
+    for row in rows:
+        cells = row.find_all("td")
+        if len(cells) < 2:
+            continue
+        label = _text(cells[0])
+        if any(item in label for item in labels):
+            items = cells[1].select("ul li")
+            return " ".join(_text(li) for li in items) if items else _text(cells[1])
+    return _join_items(rows, fallback_index)
+
+
 def parse_tencent_detail(html: str) -> dict:
     soup = _soup(html)
     table = soup.select_one("#position_detail div table")
@@ -90,6 +105,10 @@ def parse_tencent_detail(html: str) -> dict:
     rows = table.find_all("tr")
     return {
         "title": _text(soup.select_one("#sharetitle")),
-        "responsibilities": _join_items(rows, 2),
-        "requirements": _join_items(rows, 3),
+        "responsibilities": _labeled_value(
+            rows, ("工作职责", "岗位职责", "职位职责", "Responsibility"), 2
+        ),
+        "requirements": _labeled_value(
+            rows, ("任职要求", "岗位要求", "职位要求", "Requirement"), 3
+        ),
     }
