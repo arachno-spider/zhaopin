@@ -2,7 +2,7 @@
 # 生成环境：Python 3.13 / 2026-11，CI 在 3.11–3.13 上验证。
 scrapy==2.20.0
 beautifulsoup4==4.15.0
-lxml==6.2.0
+lxml==6.2.1
 setuptools>=84.2.1
 pytest==9.2.0
 pytest-cov==7.1.0
